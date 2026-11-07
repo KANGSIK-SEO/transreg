@@ -186,6 +186,17 @@ pytest tests/ -v
 ```
 *(결과: 15개 테스트 100% PASS)*
 
+### 8.4. 코틀린(Kotlin) 파이프라인 원클릭 실행 (Track A + Track B + 리포트/시각화 자동 생성)
+```bash
+./gradlew run
+```
+
+### 8.5. 코틀린 JUnit 5 단위 테스트 전체 실행
+```bash
+./gradlew test
+```
+*(결과: JUnit 5 15개 테스트 100% PASS)*
+
 ---
 
 ## 📝 9. 용어 사용 표준 준수 확인
