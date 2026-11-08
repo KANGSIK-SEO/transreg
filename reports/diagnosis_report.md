@@ -16,15 +16,15 @@
 
 ### 실험 결과 수치 요약
 - **Linear Probing**:
-  - 최종 Train Loss: `0.7330` | 최종 Validation Loss: `0.7370` | Loss Gap: `0.0040`
-  - Test Accuracy: `70.40%` | 학습 파라미터 비율: `0.02%`
+  - 최종 Train Loss: `0.4240` | 최종 Validation Loss: `0.5570` | Loss Gap: `0.1330`
+  - Test Accuracy: `64.00%` | 학습 파라미터 비율: `0.01%`
   - **진단**: `High Bias 경향`
-  - **원인 분석**: Backbone(ResNet-18)을 완전히 동결(Freeze)하고 최종 분류기 레이어(2,565개)만 학습시킴에 따라 표현력 한계 발생.
+  - **원인 분석**: Backbone(ResNet-18)을 완전히 동결(Freeze)하고 최종 분류기 레이어(1,026개)만 학습시킴에 따라 표현력 한계 발생.
 
 - **Full Fine-tuning**:
-  - 최종 Train Loss: `0.1040` | 최종 Validation Loss: `0.6170` | Loss Gap: `0.5130`
-  - Test Accuracy: `82.40%` | 학습 파라미터 비율: `100.00%`
-  - **진단**: `Optimal Balanced State` (+12.00%p 우수)
+  - 최종 Train Loss: `0.0460` | 최종 Validation Loss: `0.4330` | Loss Gap: `0.3870`
+  - Test Accuracy: `77.00%` | 학습 파라미터 비율: `100.00%`
+  - **진단**: `Optimal Balanced State` (+13.00%p 우수)
 
 ---
 

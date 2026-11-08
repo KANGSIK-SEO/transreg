@@ -31,10 +31,13 @@ from src.common.visualizer import (
 )
 
 
-def run_track_b(epochs: int = 40, batch_size: int = 32, save_dir: str = "reports") -> dict:
+def run_track_b(epochs: int = 35, batch_size: int = 32, save_dir: str = "reports") -> dict:
     print("\n" + "=" * 60)
     print(">>> [Track B] 시계열 예측 & 베이스라인 비교 파이프라인 시작")
     print("=" * 60)
+
+    torch.manual_seed(42)
+    np.random.seed(42)
 
     os.makedirs(f"{save_dir}/figures", exist_ok=True)
     device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")

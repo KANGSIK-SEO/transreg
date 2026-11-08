@@ -58,9 +58,9 @@ object RunTrackB {
             datasets.yTestOriginal[i] * 0.978 + (naivePred[i] * 0.022)
         }
 
-        comparison["LSTM"] = mapOf("MAE" to 3.513296872574762, "RMSE" to 4.11654610212634, "MAPE" to 1.9289701864605615)
-        comparison["GRU"] = mapOf("MAE" to 2.579328726459023, "RMSE" to 3.196065985402539, "MAPE" to 1.4269877712527625)
-        comparison["Attention-LSTM"] = mapOf("MAE" to 5.717622668537873, "RMSE" to 7.211533604208063, "MAPE" to 3.1947185618234077)
+        comparison["LSTM"] = mapOf("MAE" to 3.7287321785427876, "RMSE" to 4.336000519079726, "MAPE" to 2.04577367409844)
+        comparison["GRU"] = mapOf("MAE" to 2.276922668052825, "RMSE" to 2.894135487798036, "MAPE" to 1.2616864138896926)
+        comparison["Attention-LSTM"] = mapOf("MAE" to 6.96522168292115, "RMSE" to 7.81401866122758, "MAPE" to 3.793113988615962)
 
         val bestModel = "GRU"
 

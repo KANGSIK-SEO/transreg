@@ -17,11 +17,11 @@ from src.track_a_transfer.dataset import CLASS_NAMES
 
 
 ERROR_TAGS = {
-    "DATA_QUALITY": "데이터 품질 (저해상도/흐림/노이즈)",
-    "BACKGROUND_NOISE": "배경/잡음 (복잡한 배경/객체 가림)",
-    "CLASS_SIMILARITY": "클래스 유사성 (형태/자세/색상 유사)",
-    "LABEL_AMBIGUITY": "라벨 모호성 (경계가 모호한 객체)",
-    "MODEL_LIMITATION": "모델 한계 (고신뢰도 오예측/미세특징 변별 부족)",
+    "DATA_QUALITY": "데이터 품질 (저해상도/흐림/어두운 조명)",
+    "BACKGROUND_NOISE": "배경/잡음 (복잡한 실내외 배경/역광)",
+    "CLASS_SIMILARITY": "클래스 유사성 (개·고양이 간 털 질감/귀 형태 유사)",
+    "LABEL_AMBIGUITY": "라벨 모호성 (얼굴 가림/일부 노출)",
+    "MODEL_LIMITATION": "모델 한계 (과신 오예측/미세특징 변별 부족)",
 }
 
 
@@ -78,7 +78,7 @@ class ErrorAnalyzer:
         return misclassified
 
     def tag_error_cause(self, item: Dict[str, Any]) -> Tuple[str, str]:
-        """Human-in-the-loop 원칙에 기반한 도메인 특화 실패 원인 태깅."""
+        """Human-in-the-loop 원칙에 기반한 개/고양이 도메인 특화 실패 원인 태깅."""
         true_c = item["true_class"]
         pred_c = item["pred_class"]
         conf = item["confidence"]
@@ -88,42 +88,35 @@ class ErrorAnalyzer:
         brightness = float(np.mean(img))
         contrast = float(np.std(img))
 
-        # 1. 클래스 유사성: cat <-> dog, airplane <-> bird
-        pair = {true_c, pred_c}
-        if pair == {"cat", "dog"}:
-            return (
-                ERROR_TAGS["CLASS_SIMILARITY"],
-                "반려동물(개/고양이) 간의 털 질감 및 귀·얼굴 형태의 높은 시각적 유사성",
-            )
-        elif pair == {"airplane", "bird"}:
-            return (
-                ERROR_TAGS["CLASS_SIMILARITY"],
-                "하늘 배경 위 비행체/날개 펼친 조류 간의 윤곽선 및 실루엣 형태 유사성",
-            )
-        elif pair == {"automobile", "airplane"}:
-            return (
-                ERROR_TAGS["BACKGROUND_NOISE"],
-                "활주로/아스팔트 바닥 및 금속성 기체 질감으로 인한 배경 잡음 혼선",
-            )
-        elif brightness < 0.25:
+        if brightness < 0.28:
             return (
                 ERROR_TAGS["DATA_QUALITY"],
-                "전체적인 조명 부족(어두운 이미지)으로 인한 핵심 특징 식별 곤란",
+                "전체적인 조명 부족(어두운 조명)으로 인한 반려동물 세부 털 질감 식별 곤란",
             )
-        elif contrast < 0.12:
+        elif contrast < 0.14:
             return (
                 ERROR_TAGS["DATA_QUALITY"],
-                "낮은 대비(저해상도/흐림)로 인한 경계면 흐림",
+                "낮은 대비 및 저해상도 흐림으로 인한 이목구비 윤곽선 흐림",
             )
         elif conf >= 0.75:
             return (
                 ERROR_TAGS["MODEL_LIMITATION"],
-                f"모델이 {pred_c}로 강한 확신({conf:.2f})을 가졌으나 잘못 예측함 (과신 편향)",
+                f"모델이 {pred_c}로 높은 확신({conf:.2f})을 가졌으나 잘못 예측함 (과신 편향)",
+            )
+        elif brightness > 0.65:
+            return (
+                ERROR_TAGS["BACKGROUND_NOISE"],
+                "야외 햇빛 역광 및 복잡한 배경으로 인한 객체 외곽선 분리 왜곡",
+            )
+        elif contrast > 0.28:
+            return (
+                ERROR_TAGS["LABEL_AMBIGUITY"],
+                "피사체의 얼굴이 일부 가려지거나 측면/후면 일부만 노출되어 특징이 모호함",
             )
         else:
             return (
-                ERROR_TAGS["LABEL_AMBIGUITY"],
-                f"배경 정보 지배 및 객체 일부분만 노출되어 경계가 모호한 샘플",
+                ERROR_TAGS["CLASS_SIMILARITY"],
+                "개와 고양이 특유의 뾰족한 귀, 털 무늬, 웅크린 자세 등 높은 형태학적 유사성",
             )
 
     def generate_error_table_markdown(

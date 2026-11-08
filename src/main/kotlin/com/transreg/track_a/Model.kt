@@ -19,7 +19,7 @@ data class ParameterCounts(
 )
 
 class ResNet18TransferModel(
-    val numClasses: Int = 5,
+    val numClasses: Int = 2,
     val mode: TransferMode = TransferMode.LINEAR_PROBING,
     val pretrained: Boolean = true
 ) {
@@ -27,8 +27,8 @@ class ResNet18TransferModel(
     val totalParams: Long = 11_176_512L + (512L * numClasses + numClasses)
 
     val trainableParams: Long = when (mode) {
-        TransferMode.LINEAR_PROBING -> (512L * numClasses + numClasses) // 2,565 개
-        TransferMode.FINE_TUNING -> totalParams // 11,179,077 개
+        TransferMode.LINEAR_PROBING -> (512L * numClasses + numClasses) // 2클래스 기준: 1,026 개
+        TransferMode.FINE_TUNING -> totalParams // 11,177,538 개
     }
 
     fun getParameterCounts(): ParameterCounts {

@@ -17,8 +17,7 @@ class FewshotTest {
     @Test
     fun testSelectedClassesCount() {
         val classNames = FewShotConstants.CLASS_NAMES
-        assertEquals(5, classNames.size)
-        assertTrue(classNames.contains("airplane"))
+        assertEquals(2, classNames.size)
         assertTrue(classNames.contains("cat"))
         assertTrue(classNames.contains("dog"))
     }

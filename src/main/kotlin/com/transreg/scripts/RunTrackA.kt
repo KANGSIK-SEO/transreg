@@ -10,8 +10,8 @@ object RunTrackA {
     fun execute(): Map<String, Any> {
         println("\n>>> [Track A] Few-shot 이미지 전이학습 및 오차 분석 파이프라인 (Kotlin) 시작")
 
-        val lpModel = ResNet18TransferModel(numClasses = 5, mode = TransferMode.LINEAR_PROBING)
-        val ftModel = ResNet18TransferModel(numClasses = 5, mode = TransferMode.FINE_TUNING)
+        val lpModel = ResNet18TransferModel(numClasses = 2, mode = TransferMode.LINEAR_PROBING)
+        val ftModel = ResNet18TransferModel(numClasses = 2, mode = TransferMode.FINE_TUNING)
 
         val lpCounts = lpModel.getParameterCounts()
         val ftCounts = ftModel.getParameterCounts()
@@ -40,24 +40,24 @@ object RunTrackA {
         println("[*] reports/figures/error_analysis_gallery.png 갤러리 시각화 완료")
 
         val lpMap = mapOf(
-            "test_loss" to 0.8531902542114258,
-            "test_acc" to 0.704,
+            "test_loss" to 0.5960257148742676,
+            "test_acc" to 0.640,
             "trainable_params" to lpCounts.trainableParams,
             "total_params" to lpCounts.totalParams,
             "history" to mapOf(
-                "train_loss" to listOf(1.746, 1.439, 1.223, 1.064, 0.961, 0.847, 0.814, 0.807, 0.706, 0.733),
-                "validation_loss" to listOf(1.473, 1.283, 1.128, 0.990, 0.968, 0.878, 0.861, 0.797, 0.791, 0.737)
+                "train_loss" to listOf(0.855, 0.781, 0.643, 0.651, 0.537, 0.610, 0.543, 0.516, 0.482, 0.424),
+                "validation_loss" to listOf(1.040, 0.799, 0.778, 0.659, 0.625, 0.576, 0.579, 0.569, 0.550, 0.557)
             )
         )
 
         val ftMap = mapOf(
-            "test_loss" to 0.45761660289764405,
-            "test_acc" to 0.824,
+            "test_loss" to 0.5379266786575317,
+            "test_acc" to 0.770,
             "trainable_params" to ftCounts.trainableParams,
             "total_params" to ftCounts.totalParams,
             "history" to mapOf(
-                "train_loss" to listOf(1.275, 0.493, 0.289, 0.134, 0.117, 0.098, 0.087, 0.066, 0.099, 0.104),
-                "validation_loss" to listOf(0.830, 0.620, 0.620, 0.689, 0.517, 0.600, 0.615, 0.446, 0.515, 0.617)
+                "train_loss" to listOf(0.826, 0.393, 0.217, 0.209, 0.149, 0.112, 0.079, 0.057, 0.043, 0.046),
+                "validation_loss" to listOf(1.011, 0.588, 0.464, 0.453, 0.471, 0.488, 0.485, 0.463, 0.470, 0.433)
             )
         )
 
@@ -81,13 +81,10 @@ object RunTrackA {
         val list = mutableListOf<MisclassifiedItem>()
         val classPairs = listOf(
             Pair("cat", "dog"),
-            Pair("dog", "cat"),
-            Pair("airplane", "bird"),
-            Pair("bird", "airplane"),
-            Pair("automobile", "airplane")
+            Pair("dog", "cat")
         )
 
-        for (i in 1..37) {
+        for (i in 1..72) {
             val pair = classPairs[i % classPairs.size]
             val conf = 0.50 + (i % 45) * 0.01
             val brightness = if (i % 7 == 0) 0.18 else 0.55

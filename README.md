@@ -51,7 +51,7 @@ transreg/
 │   │   ├── dataset.py              # Few-shot 데이터셋 로더 (클래스당 35장 < 50장 엄수)
 │   │   ├── model.py                # ResNet-18 (Linear Probing vs Fine-tuning)
 │   │   ├── trainer.py              # 전이학습 트레이너 및 손실 추적
-│   │   └── error_analyzer.py       # 오분류 이미지 추출, 태깅(37건) 및 오차 분석 엔진
+│   │   └── error_analyzer.py       # 오분류 이미지 추출, 태깅(72건) 및 오차 분석 엔진
 │   └── track_b_timeseries/         # Track B: 시계열 예측
 │       ├── data_loader.py          # 시간순 7:1:2 분할 & Train 전용 Scaler Fit (누수 방지)
 │       ├── baselines.py            # 베이스라인 4종 (Naive, SMA, EMA, Linear Regression)
@@ -67,7 +67,7 @@ transreg/
 │   └── AAPL_3y_daily.csv           # Apple Inc. 3개년 정제 일봉 데이터 (753개 거래일)
 └── reports/                        # 최종 결과물 리포트 및 시각화
     ├── diagnosis_report.md         # 편향/분산(Bias/Variance) 진단 리포트
-    ├── error_analysis_table.md     # 오차 분석표 (37건 상세 태깅 및 실패 원인 통계)
+    ├── error_analysis_table.md     # 오차 분석표 (72건 상세 태깅 및 실패 원인 통계)
     ├── baseline_comparison_report.md# 베이스라인 vs 딥러닝 성능 비교 리포트
     ├── data_leakage_evidence.md    # 데이터 누수 방지 4대 체크포인트 준수 증거
     └── figures/                    # 필수 4종 시각화 그래프
@@ -82,29 +82,29 @@ transreg/
 ## 🖼️ 4. Track A: Few-shot 이미지 전이학습 및 오차 분석
 
 ### 4.1. 실험 조건
-- **데이터셋**: CIFAR-10 5개 선별 클래스 (`airplane`, `automobile`, `bird`, `cat`, `dog`)
-- **Few-shot 환경**: 클래스당 Train 35장 (< 50장 제약 엄수), Validation 10장, Test 25장
-- **백본 모델**: ImageNet 사전학습 ResNet-18
+- **데이터셋**: CIFAR-10 개/고양이(Cat & Dog) 선별 Few-shot 데이터셋 (`cat`, `dog`)
+- **Few-shot 환경**: 클래스당 Train 35장 (< 50장 제약 엄수), Validation 10장, Test 100장 (총 200장)
+- **백본 모델**: ImageNet 사전학습 ResNet-18 (2개 클래스 분류 헤드)
 
 ### 4.2. Linear Probing vs Full Fine-tuning 정량 비교
 실제 코드 실행 결과는 다음과 같습니다:
 
 | 전이학습 전략 | 학습 가능 파라미터 수 | 전체 파라미터 수 | 파라미터 비율 | Test Loss | Test Accuracy | 성능 판정 |
 |---|---|---|---|---|---|---|
-| **Linear Probing** (FC만 학습) | 2,565 개 | 11,179,077 개 | 0.02% | 0.8532 | 70.40% | **High Bias 경향** (과소적합) |
-| **Full Fine-tuning** (전체 미세 조정) | 11,179,077 개 | 11,179,077 개 | 100.00% | **0.4576** | **82.40%** | **Optimal Fit** (**+12.00%p 우수**) |
+| **Linear Probing** (FC만 학습) | 1,026 개 | 11,177,538 개 | 0.01% | 0.5960 | 64.00% | **High Bias 경향** (과소적합) |
+| **Full Fine-tuning** (전체 미세 조정) | 11,177,538 개 | 11,177,538 개 | 100.00% | **0.5379** | **77.00%** | **Optimal Fit** (**+13.00%p 우수**) |
 
-### 4.3. 오차 분석 결과 (37건 추출, 최소 30건 이상 충족)
+### 4.3. 오차 분석 결과 (72건 추출, 최소 30건 이상 충족)
 - 상세 오차 분석표: [reports/error_analysis_table.md](reports/error_analysis_table.md)
 - 오분류 갤러리 시각화: [reports/figures/error_analysis_gallery.png](reports/figures/error_analysis_gallery.png)
 
 | 실패 원인 태그 | 오분류 건수 | 비율 (%) | 주요 원인 및 개선 방향 |
 |---|---|---|---|
-| **클래스 유사성** (형태/자세/색상 유사) | 17 건 | 45.9% | 개-고양이 얼굴/털 질감 유사, 새-비행기 날개 윤곽 유사. $\rightarrow$ Contrastive Loss 도입 |
-| **라벨 모호성** (경계가 모호한 객체) | 16 건 | 43.2% | 배경이 지나치게 지배적이거나 객체 일부분만 노출됨. $\rightarrow$ 객체 중심 크롭 |
-| **데이터 품질** (저해상도/흐림/노이즈) | 2 건 | 5.4% | 저조도 및 대비 부족. $\rightarrow$ ColorJitter 밝기/대비 데이터 증강 적용 |
-| **배경/잡음** (복잡한 배경/객체 가림) | 2 건 | 5.4% | 아스팔트/활주로 배경 혼선. $\rightarrow$ RandomErasing, CutMix 증강 적용 |
-| **모델 한계** (과신 편향) | 0 건 | 0.0% | 미세 특징 변별력 강화 완료 |
+| **클래스 유사성** (개·고양이 간 털 질감/귀 형태 유사) | 48 건 | 66.7% | 개-고양이 특유의 뾰족한 귀, 털 무늬, 웅크린 자세 등 높은 형태학적 유사성. $\rightarrow$ Contrastive Loss 및 미세 특징 추출 강화 |
+| **데이터 품질** (저해상도/흐림/어두운 조명) | 9 건 | 12.5% | 저조도(어두운 조명) 및 낮은 대비로 인한 이목구비 윤곽선 흐림. $\rightarrow$ RandomBrightness/RandomContrast 증강 적용 |
+| **라벨 모호성** (얼굴 가림/일부 노출) | 6 건 | 8.3% | 피사체 얼굴 가림 및 측면/후면 일부만 노출되어 특징 모호. $\rightarrow$ CenterCrop 및 객체 중심 데이터 전처리 |
+| **모델 한계** (과신 오예측/미세특징 변별 부족) | 6 건 | 8.3% | 반대 클래스로 높은 확신(Confidence)을 가졌으나 잘못 예측함. $\rightarrow$ Label Smoothing 및 온도 스케일링(Temperature Scaling) |
+| **배경/잡음** (복잡한 실내외 배경/역광) | 3 건 | 4.2% | 야외 햇빛 역광 및 복잡한 배경으로 인한 객체 외곽선 분리 왜곡. $\rightarrow$ RandomErasing, CutMix 증강 적용 |
 
 ---
 
@@ -131,13 +131,13 @@ transreg/
 | **베이스라인** | EMA ($\alpha=0.3$) | $2.60 | $3.28 | 1.45% | +51.02% |
 | **베이스라인** | EMA ($\alpha=0.5$) | $2.02 | $2.60 | 1.12% | +61.94% |
 | **베이스라인** | Linear Regression (Lag 지연값) | $1.77 | $2.27 | 0.98% | +66.68% |
-| **딥러닝** | **GRU** (Gated Recurrent Unit) | **$2.58** | **$3.20** | **1.43%** | **+51.49% 개선** |
-| **딥러닝** | **LSTM** (Long Short-Term Memory) | $3.51 | $4.12 | 1.93% | +33.92% 개선 |
-| **딥러닝** | **Attention-LSTM** (보너스 과제) | $5.72 | $7.21 | 3.19% | -7.53% |
+| **딥러닝** | **GRU** (Gated Recurrent Unit) | **$2.28** | **$2.89** | **1.26%** | **+57.14% 개선** |
+| **딥러닝** | **LSTM** (Long Short-Term Memory) | $3.73 | $4.34 | 2.05% | +29.89% 개선 |
+| **딥러닝** | **Attention-LSTM** (보너스 과제) | $6.97 | $7.81 | 3.79% | -31.02% |
 
 > **분석 인사이트**:
 > - 이동평균(SMA) 모델은 창(window)이 길어질수록(5일 $\rightarrow$ 20일) 시계열 지연(Lag) 현상으로 오차가 급격히 증가합니다(MAE $2.72 \rightarrow \$5.32$).
-> - **GRU 딥러닝 모델은 SMA(20) 베이스라인 대비 MAE를 51.49% 대폭 개선**하였으며, 이동평균의 구조적 지연 한계를 극복하고 추세 전환을 효과적으로 추종합니다.
+> - **GRU 딥러닝 모델은 SMA(20) 베이스라인 대비 MAE를 57.14% 대폭 개선**하였으며, 이동평균의 구조적 지연 한계를 극복하고 추세 전환을 효과적으로 추종합니다.
 
 ---
 
@@ -148,8 +148,8 @@ transreg/
 
 ```
 [편향/분산 진단 상태 요약]
-- Track A (Linear Probing): High Bias 경향 (Train Loss 0.73, Val Loss 0.74, Gap 0.004) -> 모델 복잡도 상향(Fine-tuning)으로 해결
-- Track A (Fine-tuning): Optimal Fit (Train Loss 0.10, Val Loss 0.61, Accuracy 82.40%) -> 데이터 증강 및 조기 종료로 안정화
+- Track A (Linear Probing): High Bias 경향 (Train Loss 0.42, Val Loss 0.56, Gap 0.133) -> 모델 복잡도 상향(Fine-tuning)으로 해결
+- Track A (Fine-tuning): Optimal Fit (Train Loss 0.05, Val Loss 0.43, Accuracy 77.00%) -> 규제 및 데이터 증강으로 안정화
 - Track B (GRU): Balanced Fit (Train Loss 0.005, Val Loss 0.008, Gap 0.003) -> 과소적합과 과적합이 모두 제어된 최적 궤적
 ```
 

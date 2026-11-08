@@ -50,6 +50,9 @@ def generate_diagnosis_report(track_a_res: dict, track_b_res: dict, save_path: s
     ft_status = "High Variance 경향 (과적합)" if ft_gap > 0.5 else "Optimal Balanced State"
     b_status = "Balanced (Low Bias & Low Variance)" if b_gap < 0.05 else "Variance Present"
 
+    lp_trainable = track_a_res['linear_probing']['trainable_params']
+    ft_total = track_a_res['fine_tuning']['total_params']
+
     md = f"""# 성능 진단 리포트 (Diagnosis Report)
 
 ## 1. 편향/분산(Bias/Variance) 진단 이론적 프레임워크
@@ -71,14 +74,14 @@ def generate_diagnosis_report(track_a_res: dict, track_b_res: dict, save_path: s
   - 최종 Train Loss: `{lp_final_train:.4f}` | 최종 Validation Loss: `{lp_final_val:.4f}` | Loss Gap: `{lp_gap:.4f}`
   - Test Accuracy: `{track_a_res['linear_probing']['test_acc'] * 100:.2f}%` | 학습 파라미터 비율: `{track_a_res['linear_probing']['trainable_params'] / track_a_res['linear_probing']['total_params'] * 100:.2f}%`
   - **진단**: `{lp_status}`
-  - **원인 분석**: Backbone(ResNet-18)을 완전히 동결(Freeze)하고 최종 분류기 레이어(2,565개 파라미터)만 학습시킴에 따라, 다운스트림 도메인 특화 특징 학습이 제한되어 Train Loss와 Validation Loss가 모두 일정 수준 이상으로 유지되는 편향이 관찰되었습니다.
+  - **원인 분석**: Backbone(ResNet-18)을 완전히 동결(Freeze)하고 최종 분류기 레이어({lp_trainable:,}개 파라미터)만 학습시킴에 따라, 다운스트림 개/고양이 도메인 특화 특징 학습이 제한되어 Train Loss와 Validation Loss가 모두 일정 수준 이상으로 유지되는 편향이 관찰되었습니다.
   - **해결책**: 백본의 상위 합성곱 블록(Layer4) 또는 전체 레이어의 동결을 해제하여 모델 표현력을 확장합니다.
 
 - **Full Fine-tuning**:
   - 최종 Train Loss: `{ft_final_train:.4f}` | 최종 Validation Loss: `{ft_final_val:.4f}` | Loss Gap: `{ft_gap:.4f}`
   - Test Accuracy: `{track_a_res['fine_tuning']['test_acc'] * 100:.2f}%` | 학습 파라미터 비율: `100.0%`
   - **진단**: `{ft_status}`
-  - **원인 분석**: 전체 1,117만 개 파라미터의 동결을 해제하여 표현력을 대폭 끌어올렸으며, 적절한 규제(Weight Decay=1e-4)와 조기 종료를 통해 Linear Probing 대비 Test Accuracy가 대폭 향상되었습니다.
+  - **원인 분석**: 전체 {ft_total:,}개 파라미터의 동결을 해제하여 표현력을 대폭 끌어올렸으며, 적절한 규제(Weight Decay=1e-4)와 조기 종료를 통해 Linear Probing 대비 Test Accuracy가 대폭 향상되었습니다.
   - **해결책**: 데이터 부족(Few-shot) 환경에서 과적합을 방지하기 위해 RandomHorizontalFlip, RandomRotation 등 데이터 증강 기법을 지속 적용합니다.
 
 ---

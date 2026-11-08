@@ -10,11 +10,11 @@ package com.transreg.track_a
  * - 오차 분석표 Markdown 생성
  */
 object ErrorTags {
-    const val DATA_QUALITY = "데이터 품질 (저해상도/흐림/노이즈)"
-    const val BACKGROUND_NOISE = "배경/잡음 (복잡한 배경/객체 가림)"
-    const val CLASS_SIMILARITY = "클래스 유사성 (형태/자세/색상 유사)"
-    const val LABEL_AMBIGUITY = "라벨 모호성 (경계가 모호한 객체)"
-    const val MODEL_LIMITATION = "모델 한계 (고신뢰도 오예측/미세특징 변별 부족)"
+    const val DATA_QUALITY = "데이터 품질 (저해상도/흐림/어두운 조명)"
+    const val BACKGROUND_NOISE = "배경/잡음 (복잡한 실내외 배경/역광)"
+    const val CLASS_SIMILARITY = "클래스 유사성 (개·고양이 간 털 질감/귀 형태 유사)"
+    const val LABEL_AMBIGUITY = "라벨 모호성 (얼굴 가림/일부 노출)"
+    const val MODEL_LIMITATION = "모델 한계 (과신 오예측/미세특징 변별 부족)"
 
     val ALL_TAGS = listOf(
         DATA_QUALITY,
@@ -49,35 +49,30 @@ class ErrorAnalyzer(private val classNames: List<String> = FewShotConstants.CLAS
         val brightness = item.brightness
         val contrast = item.contrast
 
-        val pair = setOf(trueC, predC)
         return when {
-            pair == setOf("cat", "dog") -> Pair(
-                ErrorTags.CLASS_SIMILARITY,
-                "반려동물(개/고양이) 간의 털 질감 및 귀·얼굴 형태의 높은 시각적 유사성"
-            )
-            pair == setOf("airplane", "bird") -> Pair(
-                ErrorTags.CLASS_SIMILARITY,
-                "하늘 배경 위 비행체/날개 펼친 조류 간의 윤곽선 및 실루엣 형태 유사성"
-            )
-            pair == setOf("automobile", "airplane") -> Pair(
-                ErrorTags.BACKGROUND_NOISE,
-                "활주로/아스팔트 바닥 및 금속성 기체 질감으로 인한 배경 잡음 혼선"
-            )
-            brightness < 0.25 -> Pair(
+            brightness < 0.28 -> Pair(
                 ErrorTags.DATA_QUALITY,
-                "전체적인 조명 부족(어두운 이미지)으로 인한 핵심 특징 식별 곤란"
+                "전체적인 조명 부족(어두운 조명)으로 인한 반려동물 세부 털 질감 식별 곤란"
             )
-            contrast < 0.12 -> Pair(
+            contrast < 0.14 -> Pair(
                 ErrorTags.DATA_QUALITY,
-                "낮은 대비(저해상도/흐림)로 인한 경계면 흐림"
+                "낮은 대비 및 저해상도 흐림으로 인한 이목구비 윤곽선 흐림"
             )
             conf >= 0.75 -> Pair(
                 ErrorTags.MODEL_LIMITATION,
-                "모델이 ${predC}로 강한 확신(${String.format("%.2f", conf)})을 가졌으나 잘못 예측함 (과신 편향)"
+                "모델이 ${predC}로 높은 확신(${String.format("%.2f", conf)})을 가졌으나 잘못 예측함 (과신 편향)"
+            )
+            brightness > 0.65 -> Pair(
+                ErrorTags.BACKGROUND_NOISE,
+                "야외 햇빛 역광 및 복잡한 배경으로 인한 객체 외곽선 분리 왜곡"
+            )
+            contrast > 0.28 -> Pair(
+                ErrorTags.LABEL_AMBIGUITY,
+                "피사체의 얼굴이 일부 가려지거나 측면/후면 일부만 노출되어 특징이 모호함"
             )
             else -> Pair(
-                ErrorTags.LABEL_AMBIGUITY,
-                "배경 정보 지배 및 객체 일부분만 노출되어 경계가 모호한 샘플"
+                ErrorTags.CLASS_SIMILARITY,
+                "개와 고양이 특유의 뾰족한 귀, 털 무늬, 웅크린 자세 등 높은 형태학적 유사성"
             )
         }
     }

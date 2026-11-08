@@ -10,7 +10,6 @@ def test_fewshot_train_sample_count():
 
 
 def test_selected_classes_count():
-    assert len(CLASS_NAMES) == 5
-    assert "airplane" in CLASS_NAMES
+    assert len(CLASS_NAMES) == 2
     assert "cat" in CLASS_NAMES
     assert "dog" in CLASS_NAMES

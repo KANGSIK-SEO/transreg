@@ -12,14 +12,14 @@ import torchvision.models as models
 
 
 def build_transfer_model(
-    num_classes: int = 5,
+    num_classes: int = 2,
     mode: str = "linear_probing",
     pretrained: bool = True,
 ) -> nn.Module:
     """ResNet-18 기반 전이학습 모델 생성.
 
     Args:
-        num_classes: 분류 클래스 수 (기본 5개)
+        num_classes: 분류 클래스 수 (기본 개/고양이 2개)
         mode: 'linear_probing' 또는 'fine_tuning'
         pretrained: ImageNet 사전학습 가중치 사용 여부
     """
