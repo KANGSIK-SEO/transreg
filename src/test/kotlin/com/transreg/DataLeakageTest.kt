@@ -7,8 +7,14 @@ import java.io.File
 
 class DataLeakageTest {
 
+    private val repoRoot = File("/Users/kangsikseo/transreg")
+    private val cacheFile = if (File(repoRoot, "track_b/data/AAPL_3y_daily.csv").exists()) {
+        File(repoRoot, "track_b/data/AAPL_3y_daily.csv")
+    } else {
+        File(repoRoot, "data/cache/AAPL_3y_daily.csv")
+    }
     private val dataLoader = TimeSeriesDataLoader(
-        cachePath = File("/Users/kangsikseo/transreg/data/cache/AAPL_3y_daily.csv").absolutePath,
+        cachePath = cacheFile.absolutePath,
         windowSize = 20
     )
 
