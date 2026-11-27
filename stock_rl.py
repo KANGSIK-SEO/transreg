@@ -127,6 +127,6 @@ def day(date):
 
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "day":
-        day(sys.argv[2])
+        day(pd.Timestamp(sys.argv[2]).strftime("%Y-%m-%d"))       # 20261110, 2026-11-10 모두 가능
     else:
         train()
