@@ -26,3 +26,13 @@ def test_few_shot_split_has_no_overlap():
     tr, va = cat_dog.pick(targets, [cat_dog.N_TRAIN, cat_dog.N_VALIDATION])
     assert cat_dog.N_TRAIN < 50
     assert len(tr) == 60 and len(va) == 20 and not set(tr) & set(va)
+
+
+def test_rl_states_use_only_past_returns():
+    import stock_rl
+    prices = np.array([100.0 * 1.01 ** i for i in range(40)])
+    S, up = stock_rl.states_and_moves(prices, sd=1.0)
+    r = stock.returns(prices)
+    assert len(S) == len(up) == len(r) - stock.WINDOW
+    assert np.allclose(S[0].numpy(), r[:stock.WINDOW])   # 첫 행동은 그 이전 20일 수익률만 본다
+    assert up.all()
