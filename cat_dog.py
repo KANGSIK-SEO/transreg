@@ -2,6 +2,7 @@
 
   python cat_dog.py train                  # 학습 + 개선 과정 비교 + 최종 모델 저장
   python cat_dog.py predict a.jpg b.png    # 처음 보는 사진(인스타 캡처 등)을 개/고양이로 판정
+  python cat_dog.py feedback a.jpg cat     # 틀린 사진에 정답을 붙여 저장하고, 모델을 추가 학습
 
 개선 과정:
   v1 ResNet-18 Linear Probing: 사전학습 모델을 얼리고 마지막 층만 학습
@@ -153,23 +154,80 @@ def main():
         json.dump({"test_accuracy": results, "v3_errors": errors}, f, indent=2, ensure_ascii=False)
 
 
-def predict(paths):
-    """처음 보는 사진 판정. 학습 데이터(CIFAR)가 32px이라 사진도 정사각형으로 자른 뒤 32px로 줄였다가 키운다."""
+def to_cifar_size(path):
+    """학습 데이터(CIFAR)가 32px이라 사진도 정사각형으로 자른 뒤 32px로 줄인다."""
     from PIL import Image
+    im = Image.open(path).convert("RGB")
+    return T.Resize(32)(T.CenterCrop(min(im.size))(im))
+
+
+def load_model():
     model = build(backbone="convnext_tiny")
     model.load_state_dict(torch.load(MODEL_PATH, map_location=DEVICE))
-    model.eval()
-    like_cifar = T.Compose([T.Lambda(lambda im: T.CenterCrop(min(im.size))(im)), T.Resize(32), PLAIN])
+    return model.eval()
+
+
+def predict(paths):
+    """처음 보는 사진 판정."""
+    model = load_model()
     for path in paths:
-        x = like_cifar(Image.open(path).convert("RGB"))[None].to(DEVICE)
+        x = PLAIN(to_cifar_size(path))[None].to(DEVICE)
         with torch.no_grad():
             prob = torch.softmax(model(x), 1)[0].cpu()
         label = "dog" if prob[1] > prob[0] else "cat"
         print(f"{os.path.basename(path)}: {label} (확신도 {prob.max():.0%})")
 
 
+def feedback(path, label, repeat=10, epochs=5):
+    """정답을 붙인 사진을 feedback/<label>/에 모으고, 저장된 모델을 CIFAR Train + 피드백 사진으로 추가 학습.
+
+    피드백 사진은 1장뿐이라 증강을 걸어 repeat번 반복해 넣는다.
+    추가 학습 뒤 CIFAR Test 정확도를 다시 재서, 원래 실력이 떨어지지 않았는지 확인한다.
+    주의: 피드백으로 학습한 사진은 더 이상 '처음 보는 데이터'가 아니므로 시험에는 새 사진을 써야 한다.
+    """
+    import shutil
+    assert label in ("cat", "dog")
+    os.makedirs(f"feedback/{label}", exist_ok=True)
+    shutil.copy(path, f"feedback/{label}/{os.path.basename(path)}")
+
+    files = [(f"feedback/{c}/{f}", int(c == "dog"))
+             for c in ("cat", "dog") if os.path.isdir(f"feedback/{c}") for f in sorted(os.listdir(f"feedback/{c}"))]
+    fb_items = [(to_cifar_size(f), y) for f, y in files]
+
+    class Feedback(torch.utils.data.Dataset):
+        def __len__(self):
+            return len(fb_items) * repeat
+
+        def __getitem__(self, i):
+            im, y = fb_items[i % len(fb_items)]
+            return AUGMENT(im), y
+
+    full = datasets.CIFAR10("data/downloaded", train=True, download=True)
+    test_full = datasets.CIFAR10("data/downloaded", train=False, download=True)
+    tr_idx, _ = pick(full.targets, [N_TRAIN, N_VALIDATION])
+    (te_idx,) = pick(test_full.targets, [N_TEST])
+    train_ds = torch.utils.data.ConcatDataset([dataset(True, AUGMENT, tr_idx), Feedback()])
+    test = DataLoader(dataset(False, PLAIN, te_idx), batch_size=64)
+
+    model = load_model()
+    before, _ = accuracy_and_loss(model, test)
+    opt = torch.optim.Adam(model.parameters(), lr=3e-5, weight_decay=1e-4)
+    for _ in range(epochs):
+        model.train()
+        for x, y in DataLoader(train_ds, batch_size=16, shuffle=True):
+            opt.zero_grad()
+            nn.functional.cross_entropy(model(x.to(DEVICE)), y.to(DEVICE)).backward()
+            opt.step()
+    after, _ = accuracy_and_loss(model, test)
+    torch.save(model.state_dict(), MODEL_PATH)
+    print(f"피드백 사진 {len(fb_items)}장 반영 (각 {repeat}번 증강) | CIFAR Test 정확도 {before:.1%} → {after:.1%}")
+    predict([f for f, _ in files])
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "predict":
         predict(sys.argv[2:])
+    elif len(sys.argv) == 4 and sys.argv[1] == "feedback":
+        feedback(sys.argv[2], sys.argv[3])
     else:
         main()
