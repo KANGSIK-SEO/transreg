@@ -1,17 +1,23 @@
-"""개/고양이 Few-shot 분류 (CIFAR-10 cat/dog, 클래스당 Train 30장).
+"""개/고양이 Few-shot 분류 + 배포 후 데이터 루프.
 
-  python cat_dog.py train                  # 학습 + 개선 과정 비교 + 최종 모델 저장
-  python cat_dog.py predict a.jpg b.png    # 처음 보는 사진(인스타 캡처 등)을 개/고양이로 판정
-  python cat_dog.py feedback a.jpg cat     # 틀린 사진에 정답을 붙여 저장하고, 모델을 추가 학습
+  python cat_dog.py train                 # 처음 학습 (v1→v2→v3) → 운영 모델 저장
 
-개선 과정:
+  # 데이터 루프: 배포 → 오답 기록 → 라벨링 → 재학습 → 섀도 테스트 → 승격
+  python cat_dog.py predict a.jpg         # 배포: 운영 모델이 판정 (후보 모델이 있으면 몰래 같이 판정 = 섀도)
+  python cat_dog.py label a.jpg cat       # 라벨링: 정답 입력 → 오답이면 기록
+  python cat_dog.py retrain               # 재학습: 라벨 붙은 사진으로 '후보' 모델 만들기 (운영 모델은 그대로)
+  python cat_dog.py promote               # 승격: 섀도 테스트 성적이 기준을 넘으면 후보를 운영 모델로 교체
+
+개선 과정 (train):
   v1 ResNet-18 Linear Probing: 사전학습 모델을 얼리고 마지막 층만 학습
   v2 ResNet-18 Fine-tuning + 데이터 증강: 전체 층 학습, 30장을 뒤집고·자르고·색을 바꿔 사용
-  v3 ConvNeXt-Tiny Fine-tuning + 증강: 더 강한 사전학습 모델로 교체   ← 저장
+  v3 ConvNeXt-Tiny Fine-tuning + 증강: 더 강한 사전학습 모델로 교체   ← 운영 모델
 """
 
+import csv
 import json
 import os
+import shutil
 import sys
 
 import matplotlib
@@ -27,7 +33,11 @@ CAT, DOG = 3, 5
 N_TRAIN, N_VALIDATION, N_TEST = 30, 10, 100      # 클래스당 장수 (Train < 50)
 SIZE = 224                                        # 사전학습 모델의 입력 해상도
 MEAN, STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
-MODEL_PATH = "results/cat_dog_model.pt"
+MODEL_PATH = "results/cat_dog_model.pt"          # 운영(배포) 모델
+CANDIDATE_PATH = "results/cat_dog_candidate.pt"  # 재학습한 후보 모델
+LOG_PATH = "results/cat_dog_log.csv"             # 판정 기록: photo, prod, prod_conf, cand, label
+PHOTO_DIR = "results/photos"                     # 판정한 사진 보관
+MIN_SHADOW = 3                                   # 승격 전에 필요한 섀도 테스트 사진 수
 DEVICE = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
 PLAIN = T.Compose([T.Resize(SIZE), T.ToTensor(), T.Normalize(MEAN, STD)])
@@ -161,56 +171,94 @@ def to_cifar_size(path):
     return T.Resize(32)(T.CenterCrop(min(im.size))(im))
 
 
-def load_model():
+def load_model(path=MODEL_PATH):
     model = build(backbone="convnext_tiny")
-    model.load_state_dict(torch.load(MODEL_PATH, map_location=DEVICE))
+    model.load_state_dict(torch.load(path, map_location=DEVICE))
     return model.eval()
 
 
+def judge(model, path):
+    """(라벨, 확신도)"""
+    with torch.no_grad():
+        prob = torch.softmax(model(PLAIN(to_cifar_size(path))[None].to(DEVICE)), 1)[0].cpu()
+    return ("dog" if prob[1] > prob[0] else "cat"), float(prob.max())
+
+
+def read_log():
+    if not os.path.exists(LOG_PATH):
+        return []
+    with open(LOG_PATH, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_log(rows):
+    os.makedirs("results", exist_ok=True)
+    with open(LOG_PATH, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["photo", "prod", "prod_conf", "cand", "label"])
+        w.writeheader()
+        w.writerows(rows)
+
+
 def predict(paths):
-    """처음 보는 사진 판정."""
-    model = load_model()
+    """배포: 운영 모델 판정을 보여주고 기록. 후보 모델이 있으면 몰래 판정해서 기록만 한다(섀도)."""
+    prod = load_model()
+    cand = load_model(CANDIDATE_PATH) if os.path.exists(CANDIDATE_PATH) else None
+    rows = read_log()
+    os.makedirs(PHOTO_DIR, exist_ok=True)
     for path in paths:
-        x = PLAIN(to_cifar_size(path))[None].to(DEVICE)
-        with torch.no_grad():
-            prob = torch.softmax(model(x), 1)[0].cpu()
-        label = "dog" if prob[1] > prob[0] else "cat"
-        print(f"{os.path.basename(path)}: {label} (확신도 {prob.max():.0%})")
+        name = os.path.basename(path)
+        if os.path.abspath(path) != os.path.abspath(f"{PHOTO_DIR}/{name}"):
+            shutil.copy(path, f"{PHOTO_DIR}/{name}")
+        label, conf = judge(prod, path)
+        shadow = judge(cand, path)[0] if cand else ""
+        rows = [r for r in rows if r["photo"] != name] + [
+            {"photo": name, "prod": label, "prod_conf": f"{conf:.2f}", "cand": shadow, "label": ""}]
+        print(f"{name}: {label} (확신도 {conf:.0%})")
+    write_log(rows)
+    print(f"정답을 알려주세요: python cat_dog.py label <사진> cat|dog")
 
 
-def feedback(path, label, repeat=10, epochs=5):
-    """정답을 붙인 사진을 feedback/<label>/에 모으고, 저장된 모델을 CIFAR Train + 피드백 사진으로 추가 학습.
+def label(name, answer):
+    """라벨링: 정답을 적고, 운영 모델이 틀렸으면 오답으로 표시. 라벨 붙은 사진은 재학습 재료가 된다."""
+    assert answer in ("cat", "dog")
+    name = os.path.basename(name)
+    rows = read_log()
+    row = next((r for r in rows if r["photo"] == name), None)
+    assert row, f"{name}은 아직 predict하지 않았습니다."
+    row["label"] = answer
+    write_log(rows)
+    os.makedirs(f"feedback/{answer}", exist_ok=True)
+    other = "dog" if answer == "cat" else "cat"
+    if os.path.exists(f"feedback/{other}/{name}"):
+        os.remove(f"feedback/{other}/{name}")
+    shutil.copy(f"{PHOTO_DIR}/{name}", f"feedback/{answer}/{name}")
+    print(f"{name}: 정답 {answer}, 운영 모델 {row['prod']} → {'맞음' if row['prod'] == answer else '오답 기록'}"
+          + (f" | 섀도(후보) {row['cand']} → {'맞음' if row['cand'] == answer else '틀림'}" if row["cand"] else ""))
 
-    피드백 사진은 1장뿐이라 증강을 걸어 repeat번 반복해 넣는다.
-    추가 학습 뒤 CIFAR Test 정확도를 다시 재서, 원래 실력이 떨어지지 않았는지 확인한다.
-    주의: 피드백으로 학습한 사진은 더 이상 '처음 보는 데이터'가 아니므로 시험에는 새 사진을 써야 한다.
-    """
-    import shutil
-    assert label in ("cat", "dog")
-    os.makedirs(f"feedback/{label}", exist_ok=True)
-    shutil.copy(path, f"feedback/{label}/{os.path.basename(path)}")
 
+def retrain(repeat=10, epochs=5):
+    """재학습: 운영 모델을 복사해 CIFAR Train + 라벨 붙은 사진으로 추가 학습 → 후보 모델로만 저장."""
     files = [(f"feedback/{c}/{f}", int(c == "dog"))
              for c in ("cat", "dog") if os.path.isdir(f"feedback/{c}") for f in sorted(os.listdir(f"feedback/{c}"))]
-    fb_items = [(to_cifar_size(f), y) for f, y in files]
+    assert files, "라벨 붙은 사진이 없습니다. 먼저 predict → label 하세요."
+    items = [(to_cifar_size(f), y) for f, y in files]
 
-    class Feedback(torch.utils.data.Dataset):
+    class Labeled(torch.utils.data.Dataset):               # 사진 수가 적어서 증강을 걸어 repeat번 반복
         def __len__(self):
-            return len(fb_items) * repeat
+            return len(items) * repeat
 
         def __getitem__(self, i):
-            im, y = fb_items[i % len(fb_items)]
+            im, y = items[i % len(items)]
             return AUGMENT(im), y
 
     full = datasets.CIFAR10("data/downloaded", train=True, download=True)
     test_full = datasets.CIFAR10("data/downloaded", train=False, download=True)
     tr_idx, _ = pick(full.targets, [N_TRAIN, N_VALIDATION])
     (te_idx,) = pick(test_full.targets, [N_TEST])
-    train_ds = torch.utils.data.ConcatDataset([dataset(True, AUGMENT, tr_idx), Feedback()])
+    train_ds = torch.utils.data.ConcatDataset([dataset(True, AUGMENT, tr_idx), Labeled()])
     test = DataLoader(dataset(False, PLAIN, te_idx), batch_size=64)
 
     model = load_model()
-    before, _ = accuracy_and_loss(model, test)
     opt = torch.optim.Adam(model.parameters(), lr=3e-5, weight_decay=1e-4)
     for _ in range(epochs):
         model.train()
@@ -218,16 +266,51 @@ def feedback(path, label, repeat=10, epochs=5):
             opt.zero_grad()
             nn.functional.cross_entropy(model(x.to(DEVICE)), y.to(DEVICE)).backward()
             opt.step()
-    after, _ = accuracy_and_loss(model, test)
-    torch.save(model.state_dict(), MODEL_PATH)
-    print(f"피드백 사진 {len(fb_items)}장 반영 (각 {repeat}번 증강) | CIFAR Test 정확도 {before:.1%} → {after:.1%}")
-    predict([f for f, _ in files])
+    torch.save(model.state_dict(), CANDIDATE_PATH)
+
+    prod_acc = accuracy_and_loss(load_model(), test)[0]
+    cand_acc = accuracy_and_loss(model.eval(), test)[0]
+    with open("results/candidate.json", "w") as f:
+        json.dump({"cifar_prod": prod_acc, "cifar_cand": cand_acc, "trained_on": [f for f, _ in files]}, f, indent=2)
+    print(f"후보 모델 저장 (라벨 사진 {len(files)}장 사용) | CIFAR Test: 운영 {prod_acc:.1%} vs 후보 {cand_acc:.1%}")
+    print(f"이제 새 사진을 predict → label 하면 후보가 섀도로 평가됩니다 (최소 {MIN_SHADOW}장).")
+
+
+def promote():
+    """승격 심사: 후보를 학습할 때 쓰지 않은 '새' 사진에서 운영 모델 이상이고, CIFAR 성능이 1%p 넘게 떨어지지 않아야 함."""
+    assert os.path.exists(CANDIDATE_PATH), "후보 모델이 없습니다. 먼저 retrain 하세요."
+    info = json.load(open("results/candidate.json"))
+    used = {os.path.basename(f) for f in info["trained_on"]}
+    shadow = [r for r in read_log() if r["cand"] and r["label"] and r["photo"] not in used]
+    prod_ok = sum(r["prod"] == r["label"] for r in shadow)
+    cand_ok = sum(r["cand"] == r["label"] for r in shadow)
+    print(f"섀도 테스트 {len(shadow)}장: 운영 {prod_ok}개 맞음, 후보 {cand_ok}개 맞음")
+    print(f"CIFAR Test: 운영 {info['cifar_prod']:.1%}, 후보 {info['cifar_cand']:.1%}")
+
+    checks = {
+        f"섀도 사진 {MIN_SHADOW}장 이상": len(shadow) >= MIN_SHADOW,
+        "섀도에서 후보 ≥ 운영": cand_ok >= prod_ok,
+        "CIFAR 하락 1%p 이내": info["cifar_cand"] >= info["cifar_prod"] - 0.01,
+    }
+    for k, ok in checks.items():
+        print(f"  [{'통과' if ok else '미달'}] {k}")
+    if all(checks.values()):
+        shutil.copy(MODEL_PATH, "results/cat_dog_model_prev.pt")      # 되돌리기용 백업
+        shutil.move(CANDIDATE_PATH, MODEL_PATH)
+        print("후보를 운영 모델로 승격했습니다. (이전 모델: results/cat_dog_model_prev.pt)")
+    else:
+        print("승격하지 않습니다. 운영 모델은 그대로입니다.")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 3 and sys.argv[1] == "predict":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "train"
+    if cmd == "predict":
         predict(sys.argv[2:])
-    elif len(sys.argv) == 4 and sys.argv[1] == "feedback":
-        feedback(sys.argv[2], sys.argv[3])
+    elif cmd == "label":
+        label(sys.argv[2], sys.argv[3])
+    elif cmd == "retrain":
+        retrain()
+    elif cmd == "promote":
+        promote()
     else:
         main()
