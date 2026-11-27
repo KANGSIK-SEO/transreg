@@ -20,6 +20,17 @@ python cat_dog.py predict 사진1.jpg 사진2.png
 python cat_dog.py feedback 사진1.jpg cat   # 틀린 사진에 정답을 붙여 추가 학습
 ```
 
+### Intel Mac (예: iMac19,1)
+
+PyTorch는 2.2.2 버전까지만 Intel Mac용 설치 파일을 제공합니다. 그래서 버전을 고정해서 설치하세요.
+
+```bash
+pip install "torch==2.2.2" "torchvision==0.17.2" "numpy<2" pandas scikit-learn matplotlib yfinance pytest
+```
+
+GPU(MPS)가 없으면 코드가 자동으로 CPU로 실행합니다. 주가 학습은 금방 끝나지만, `cat_dog.py train`은 Apple Silicon보다 훨씬 오래 걸립니다.
+학습된 모델(`results/*.pt`)은 Git에 올라가지 않습니다. 다른 컴퓨터에서 쓰려면 다시 `train`하거나 이 파일을 복사하세요.
+
 ## 정확도를 높인 과정
 
 ### 주가
