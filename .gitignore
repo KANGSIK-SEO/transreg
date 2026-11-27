@@ -1,21 +1,6 @@
-# Python
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
 .pytest_cache/
-.coverage
-htmlcov/
-*.log
 .DS_Store
-data/downloaded/
-
-# Gradle / Kotlin / JVM
-.gradle/
-build/
-bin/
-out/
-.idea/
-*.iml
-*.ipr
-*.iws
+data/
+results/
